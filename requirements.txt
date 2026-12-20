@@ -1,0 +1,6 @@
+pywebview
+sympy
+Pillow
+mss
+pystray
+openai

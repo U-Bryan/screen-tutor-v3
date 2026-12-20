@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Screen Tutor</title>
+  <link rel="stylesheet" href="vendor/katex/katex.min.css" />
+  <link rel="stylesheet" href="app.css" />
+  <script src="vendor/katex/katex.min.js"></script>
+  <script src="vendor/marked.min.js"></script>
+</head>
+<body>
+  <div id="app">
+    <!-- Top Toolbar -->
+    <header class="toolbar">
+      <div class="toolbar-left">
+        <button id="btn-capture" class="btn btn-primary" title="Capture screen region (Ctrl+Shift+Space)">
+          <span class="ico">⌖</span> Snip
+        </button>
+        <button id="btn-paste" class="btn" title="Ask from clipboard image (Ctrl+Shift+V)">
+          Paste
+        </button>
+        <div class="hist-group">
+          <button id="btn-prev" class="btn btn-icon" title="Previous capture" disabled>◀</button>
+          <span id="hist-label" class="hist-label">0/0</span>
+          <button id="btn-next" class="btn btn-icon" title="Next capture" disabled>▶</button>
+        </div>
+      </div>
+
+      <div class="toolbar-right">
+        <select id="mode-select" class="select select-mode" title="Task mode (1-6 in overlay)"></select>
+        <select id="provider-select" class="select select-prov" title="AI provider / model"></select>
+        <button id="btn-pin" class="btn btn-toggle active" title="Keep window always on top">Pin</button>
+        <button id="btn-settings" class="btn btn-icon" title="Settings & API Keys">⚙</button>
+      </div>
+    </header>
+
+    <!-- Main Scrollable Workspace -->
+    <main id="workspace" class="workspace">
+      <!-- Empty / Welcome State -->
+      <section id="empty-state" class="empty-state">
+        <div class="hero-logo">✦</div>
+        <h1>Screen Tutor</h1>
+        <p class="subtitle">
+          Snip anything on screen — <strong>Solve</strong> (SymPy-verified), <strong>Explain</strong>, <strong>OCR</strong>, <strong>Debug Code</strong>, <strong>Translate</strong>, or <strong>Summarize</strong>.
+        </p>
+
+        <div id="dropzone" class="dropzone">
+          <p class="drop-title">Drop or Paste (<kbd>Ctrl+V</kbd>) Any Screenshot Here</p>
+          <p class="drop-sub">
+            Or press <kbd id="hk-cap-hint">Ctrl+Shift+Space</kbd> anywhere (press <kbd>1</kbd>–<kbd>6</kbd> in the overlay to switch modes)
+          </p>
+          <div class="empty-actions">
+            <button id="btn-empty-capture" class="btn btn-primary">Snip Screen Region</button>
+            <button id="btn-empty-paste" class="btn">Ask Clipboard Image</button>
+          </div>
+        </div>
+
+        <div class="manual-box">
+          <label for="manual-input">Or type / paste any question, code snippet, or LaTeX directly:</label>
+          <div class="manual-row">
+            <input id="manual-input" type="text" placeholder="e.g. Solve 2x^2 - 6x + 3 = 0  or  Explain gradient descent" />
+            <button id="btn-manual-run" class="btn btn-primary">Ask</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Active Entry View -->
+      <section id="entry-view" class="entry-view hidden">
+        <!-- Stage Status Banner -->
+        <div id="status-bar" class="status-bar hidden">
+          <div class="spinner"></div>
+          <span id="status-text">Working…</span>
+        </div>
+
+        <!-- Error Banner -->
+        <div id="error-bar" class="error-bar hidden">
+          <div class="error-msg" id="error-text"></div>
+          <div class="error-actions">
+            <button id="btn-retry" class="btn btn-sm">Retry</button>
+            <button id="btn-err-settings" class="btn btn-sm">Settings</button>
+          </div>
+        </div>
+
+        <!-- Compact Capture Strip (used in non-Solve modes) -->
+        <div id="compact-strip" class="card compact-strip hidden">
+          <div id="compact-thumb-wrap" class="compact-thumb-wrap hidden" title="Click to zoom">
+            <img id="compact-img" alt="Captured region" />
+          </div>
+          <div class="compact-info">
+            <div id="compact-mode-title" class="compact-mode-title"></div>
+            <div id="compact-meta" class="meta-line"></div>
+          </div>
+          <button id="btn-compact-copy" class="btn btn-sm">Copy</button>
+        </div>
+
+        <!-- Solve Transcription Card (Crop + Editable KaTeX Transcription) -->
+        <div id="trans-card" class="card transcription-card hidden">
+          <div class="card-header">
+            <div class="card-title">
+              <span>Transcription</span>
+              <span id="ocr-badge" class="chip chip-muted hidden">OCR</span>
+            </div>
+            <div class="card-actions">
+              <button id="btn-edit-latex" class="btn btn-sm">Edit</button>
+            </div>
+          </div>
+
+          <div class="trans-grid">
+            <div id="crop-wrap" class="crop-wrap hidden" title="Click to zoom">
+              <img id="crop-img" alt="Captured crop" />
+              <div id="crop-meta" class="crop-meta"></div>
+            </div>
+            <div class="trans-content">
+              <div id="trans-rendered" class="math-content"></div>
+              <div id="trans-editor" class="trans-editor hidden">
+                <textarea id="trans-textarea" rows="3" spellcheck="false" placeholder="Edit transcription / LaTeX…"></textarea>
+                <div class="editor-preview-label">Live Preview:</div>
+                <div id="editor-live-preview" class="editor-live-preview"></div>
+                <div class="editor-actions">
+                  <button id="btn-cancel-edit" class="btn btn-sm">Cancel</button>
+                  <button id="btn-resolve-edited" class="btn btn-sm btn-primary">Re-solve</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Solve Hero Final Answer Card -->
+        <div id="answer-card" class="card answer-card hidden">
+          <div class="card-header">
+            <div class="card-title">
+              <span>Final Answer</span>
+              <span id="verify-badge" class="chip"></span>
+            </div>
+            <div class="card-actions">
+              <button id="btn-copy-latex" class="btn btn-sm" title="Copy final answer">Copy Answer</button>
+              <button id="btn-copy-all" class="btn btn-sm" title="Copy full response Markdown">Copy All</button>
+            </div>
+          </div>
+          <div id="final-answer-rendered" class="final-answer-rendered"></div>
+          <div id="meta-line" class="meta-line"></div>
+        </div>
+
+        <!-- Main Body / Live-Streaming Response Card -->
+        <div id="body-card" class="card hidden">
+          <div id="body-card-header" class="card-header">
+            <div id="body-card-title" class="card-title">Step-by-Step Solution</div>
+          </div>
+          <div id="body-rendered" class="math-content"></div>
+        </div>
+
+        <!-- Expandable SymPy Proof Drawer -->
+        <details id="sympy-drawer" class="card sympy-drawer hidden">
+          <summary class="drawer-summary">
+            <span>SymPy Symbolic Proof &amp; Code</span>
+            <span id="sympy-summary-detail" class="drawer-detail"></span>
+          </summary>
+          <div class="drawer-body">
+            <div id="sympy-check-text" class="sympy-check-text"></div>
+            <div id="sympy-expr-line" class="sympy-expr-line"></div>
+            <pre id="sympy-code-pre" class="code-block"></pre>
+          </div>
+        </details>
+
+        <!-- Follow-up Turns -->
+        <div id="followups" class="followups"></div>
+      </section>
+    </main>
+
+    <!-- Sticky Follow-up Input Footer -->
+    <footer id="footer" class="footer hidden">
+      <input id="followup-input" type="text" placeholder="Ask a follow-up about this capture… (Enter)" />
+      <button id="btn-send-or-stop" class="btn btn-primary">Ask</button>
+    </footer>
+  </div>
+
+  <!-- Image Zoom Lightbox -->
+  <div id="lightbox" class="modal hidden">
+    <div class="lightbox-inner">
+      <img id="lightbox-img" alt="Zoomed capture" />
+      <button id="btn-close-lightbox" class="btn btn-sm">Close (Esc)</button>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settings-modal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>Screen Tutor Settings</h2>
+        <button id="btn-close-settings" class="btn btn-icon">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-section">
+          <h3>Solve Mode Precision &amp; Cost Controls</h3>
+          <label class="check-row">
+            <input type="checkbox" id="set-sympy" />
+            <span>Verify math/calculations with <strong>local sandboxed SymPy</strong> (free, ~70 ms, near-100% accuracy)</span>
+          </label>
+          <label class="check-row">
+            <input type="checkbox" id="set-mistral-ocr" />
+            <span>Use <strong>Mistral OCR</strong> in Solve mode for dense 2D stacked fractions (~$0.004/capture; skipped in other modes)</span>
+          </label>
+          <div class="form-row" style="margin-top:8px">
+            <label>Translate Target Language</label>
+            <input id="set-target-lang" type="text" placeholder="English" />
+          </div>
+        </div>
+
+        <div class="form-section">
+          <h3>API Keys &amp; Model Overrides</h3>
+          <p class="hint">Keys are DPAPI-encrypted in <code>%APPDATA%\ScreenTutorV3\config.json</code>. Leave a saved key blank to keep it.</p>
+          <div id="settings-providers"></div>
+          <div class="form-row">
+            <label>Custom Base URL</label>
+            <input id="set-custom-url" type="text" placeholder="https://openrouter.ai/api/v1" />
+          </div>
+        </div>
+
+        <div class="form-section">
+          <h3>Global Hotkeys &amp; Startup</h3>
+          <div class="form-grid-3">
+            <div class="form-row">
+              <label>Capture Region</label>
+              <input id="set-hk-capture" type="text" />
+            </div>
+            <div class="form-row">
+              <label>Clipboard Image</label>
+              <input id="set-hk-clipboard" type="text" />
+            </div>
+            <div class="form-row">
+              <label>Toggle Window</label>
+              <input id="set-hk-toggle" type="text" />
+            </div>
+          </div>
+          <label class="check-row">
+            <input type="checkbox" id="set-autostart" />
+            <span>Start Screen Tutor automatically when Windows starts</span>
+          </label>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button id="btn-cancel-settings" class="btn">Cancel</button>
+        <button id="btn-save-settings" class="btn btn-primary">Save Settings</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
